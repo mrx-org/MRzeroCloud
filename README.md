@@ -1,6 +1,6 @@
 # MRzeroCloud
 
-**Version 1.0.5**
+**Version 1.0.6**
 
 Cloud MRI simulation with an [MRzeroCore](https://mrsources.github.io/MRzero-Core/)-compatible Python API. `mr0.simulate()` talks to the **modal** HTTP backend (same as MATLAB).
 
@@ -87,7 +87,7 @@ MATLAB package. The gateway reslices bifti phantoms server-side and requires bot
 
 `backend="mcp"` simulates through the [MRX MCP gateway](https://github.com/mrx-org/mcp-gateway) instead:
 rapisim for the signal and trajex for the k-space trajectory. Authenticate with a personal
-API key. Create it at <https://mrx-org--mcp-gateway-func.modal.run/keys> (GitHub login).
+API key. Create it at <https://mcp.anyfield.net/keys> (GitHub login).
 The key acts as your GitHub user, so uploads land in your files.
 
 ```python
@@ -107,8 +107,8 @@ signal, ktraj = mr0.simulate("gre.seq", config=config)
 
 - Phantoms come from the bifti registry, given as `collection/file_name`, or as the sha256
   of a bifti zip already in your files. Without `res`/`affine` the phantom's own grid is used.
-  With them, the client rewrites the bifti's `reslice_to`, uploads the result and simulates
-  on that grid. The upload is cached per process.
+  With them, the gateway resamples the phantom onto that grid and returns its hash.
+  The client caches that hash for the rest of the process.
 - `min_mag` is the precision knob for rapisim and trajex. `accuracy`, `worker` and `use_gpu`
   do not apply. trajex simulates one voxel with `t1`/`t2` (default 1 s / 0.1 s) to find the
   trajectory.
@@ -160,6 +160,12 @@ See [MRzerocloud_m](../MRzerocloud_m) for a MATLAB package with the same modal H
 | Recon | `mr0.reco_adjoint` | `mr0.reco_adjoint` (same API); `mr0.reco_pynufft` for NUFFT |
 
 ## Release notes
+
+### 1.0.6
+
+- MCP gateway host is `https://mcp.anyfield.net`. API keys are created at `https://mcp.anyfield.net/keys`.
+- `create_upload_url` takes no arguments. The client appends the file name to the returned URL and PUTs the bytes there.
+- A `res`/`affine` pair is sent as the `bifti_get_phantom` grid. The gateway resamples the phantom and the client keeps the returned hash.
 
 ### 1.0.5
 

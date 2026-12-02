@@ -56,7 +56,8 @@ class FakeGateway:
         name, args = json["params"]["name"], json["params"]["arguments"]
         self.calls.append((name, args))
         if name == "create_upload_url":
-            result = {"structuredContent": {"url": f"{BASE}/upload/{args['file_name']}"}}
+            assert args == {}
+            result = {"structuredContent": {"url": f"{BASE}/upload/"}}
         elif name == "bifti_get_phantom":
             result = {"content": [_link("p.zip", "a" * 64)]}
         elif name == "rapisim_simulate":
@@ -109,6 +110,7 @@ class McpBackendTests(unittest.TestCase):
         self.assertEqual(rapisim["sequence"], "sha-gre.seq")
         # Native grid: the registry phantom's hash is used as is, no re-upload.
         self.assertEqual(rapisim["phantom"], "a" * 64)
+        self.assertNotIn("grid", calls["bifti_get_phantom"])
         self.assertEqual(rapisim["min_mag"], 1e-4)
         self.assertEqual(calls["trajex_extract_trajectory"]["min_mag"], 1e-4)
         self.assertEqual(list(self.gw.uploads), ["gre.seq"])
@@ -120,14 +122,12 @@ class McpBackendTests(unittest.TestCase):
         mr0.simulate(str(SEQ), config=config)
         mr0.simulate(str(SEQ), config=config)
 
-        rapisim = dict(self.gw.calls)["rapisim_simulate"]
-        self.assertEqual(rapisim["phantom"], "sha-subj42-3T_resliced.zip")
-        with zipfile.ZipFile(io.BytesIO(self.gw.uploads["subj42-3T_resliced.zip"])) as zf:
-            meta = json.loads(zf.read("p.json"))
-            self.assertEqual(zf.read("p.nii.gz"), b"nifti")
-        self.assertEqual(meta["reslice_to"]["resolution"], [32, 32, 1])
-        self.assertEqual(meta["reslice_to"]["affine"][0], [2.0, 0.0, 0.0, -32.0])
-        # Second run reuses the uploaded phantom.
+        calls = dict(self.gw.calls)
+        grid = calls["bifti_get_phantom"]["grid"]
+        self.assertEqual(grid["resolution"], [32, 32, 1])
+        self.assertEqual(grid["affine"][0], [2.0, 0.0, 0.0, -32.0])
+        self.assertEqual(calls["rapisim_simulate"]["phantom"], "a" * 64)
+        # Second run reuses the phantom hash from the first call.
         names = [name for name, _ in self.gw.calls]
         self.assertEqual(names.count("bifti_get_phantom"), 1)
 

@@ -11,7 +11,7 @@ from typing import Callable, Iterator
 
 DEFAULT_URLS = {
     "modal": "https://mzaiss--tool-mr0sim-modal-http-gateway.modal.run",
-    "mcp": "https://mrx-org--mcp-gateway-func.modal.run",
+    "mcp": "https://mcp.anyfield.net",
 }
 
 _urls = dict(DEFAULT_URLS)
