@@ -5,8 +5,6 @@ from __future__ import annotations
 import io
 import json
 import re
-import zipfile
-from pathlib import Path
 from typing import Any
 
 import numpy as np
@@ -70,35 +68,24 @@ def _resource_link(result: dict[str, Any], suffix: str) -> str:
 
 
 def _upload(data: bytes, file_name: str) -> str:
-    """Upload to the user's files; returns the sha256 (the CAS hash)."""
-    result = _call_tool("create_upload_url", {"file_name": file_name})
+    """Upload to the user's files; returns the sha256 (the CAS hash).
+
+    ``create_upload_url`` takes no arguments and returns a prefix. The file
+    name is appended to that prefix on the PUT.
+    """
+    result = _call_tool("create_upload_url", {})
     reply = result.get("structuredContent") or json.loads(result["content"][0]["text"])
     url = reply["url"]
-    resp = requests.put(url, data=data, timeout=600)
+    if not url.endswith("/"):
+        url += "/"
+    name = file_name.replace("\\", "/").rsplit("/", 1)[-1]
+    resp = requests.put(f"{url}{name}", data=data, timeout=600)
     resp.raise_for_status()
     return resp.text.strip()
 
 
 def _load_npy(uri: str) -> np.ndarray:
     return np.load(io.BytesIO(_http_get_bytes(uri, timeout=600)))
-
-
-def _with_reslice_to(bifti_zip: bytes, res, affine) -> bytes:
-    """Rewrite the bifti JSON's ``reslice_to``; rapisim simulates on that grid."""
-    out = io.BytesIO()
-    with zipfile.ZipFile(io.BytesIO(bifti_zip)) as src, zipfile.ZipFile(out, "w") as dst:
-        for info in src.infolist():
-            data = src.read(info)
-            if info.filename.endswith(".json"):
-                meta = json.loads(data)
-                if "tissues" in meta:
-                    meta["reslice_to"] = {
-                        "affine": [[float(v) for v in row] for row in affine],
-                        "resolution": [int(n) for n in res],
-                    }
-                    data = json.dumps(meta, indent=2).encode()
-            dst.writestr(info, data)
-    return out.getvalue()
 
 
 def _phantom_hash(config: dict[str, Any]) -> str:
@@ -114,26 +101,26 @@ def _phantom_hash(config: dict[str, Any]) -> str:
         return _phantom_cache[key]
 
     if _SHA256.match(phantom):
-        url = f"{get_mcp_url().rstrip('/')}/files/{phantom}"
-        name = phantom[:12]
+        arguments: dict[str, Any] = {"phantom": {"sha256": phantom}}
     else:
         collection, sep, file_name = phantom.partition("/")
         if not sep:
             raise ValueError(
                 f"mcp phantom {phantom!r} must be 'collection/file_name' or a sha256"
             )
-        result = _call_tool(
-            "bifti_get_phantom",
-            {"collection": collection, "phantom": {"file_name": file_name}},
-        )
-        url = _resource_link(result, ".zip")
-        name = Path(file_name).stem
-        if res is None:
-            _phantom_cache[key] = url.rstrip("/").rsplit("/", 1)[-1]
-            return _phantom_cache[key]
-
-    resliced = _with_reslice_to(_http_get_bytes(url, timeout=600), res, affine)
-    _phantom_cache[key] = _upload(resliced, f"{name}_resliced.zip")
+        arguments = {
+            "collection": collection,
+            "phantom": {"file_name": file_name},
+        }
+    if res is not None:
+        # The gateway resamples onto this grid and returns that phantom's hash.
+        arguments["grid"] = {
+            "affine": [[float(v) for v in row] for row in affine],
+            "resolution": [int(n) for n in res],
+        }
+    result = _call_tool("bifti_get_phantom", arguments)
+    url = _resource_link(result, ".zip")
+    _phantom_cache[key] = url.rstrip("/").rsplit("/", 1)[-1]
     return _phantom_cache[key]
 
 

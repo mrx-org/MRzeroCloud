@@ -10,7 +10,7 @@ Images are ``reco_pynufft`` at 256x256, matching the 256 readouts.
 
 MCP needs an MRX API key. The script prompts for one when ``MRX_API_KEY`` is
 unset, then asks whether to save it in the user environment. Create a key at
-https://mrx-org--mcp-gateway-func.modal.run/keys
+https://mcp.anyfield.net/keys
 
 ``accuracy`` (modal and local MRzeroCore) and ``min_mag`` (mcp) are ``1e-3``.
 They are the precision argument of each backend.
